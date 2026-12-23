@@ -14,7 +14,7 @@ pick a single level, or run a tournament through all of them for the crown.
 |---|---|---|---|---|---|---|---|---|---|
 | Points | 10 | 8 | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
 
-Players tied for first (when the clock runs out with several still standing) all get first-place points.
+Players tied for first (when the clock runs out with several still standing, or on equal scores) all get first-place points.
 Bots keep the same names through a tournament, so they collect points too.
 
 ## Levels
@@ -23,6 +23,7 @@ Bots keep the same names through a tournament, so they collect points too.
 |---|---|---|
 | Droppin' Bricks | `public/bricks.html` | Hood Niggaz (HexFall) |
 | Eight Ball Grind | `public/grind.html` | Hood Niggas 2 |
+| Sunday Drive-By | `public/driveby.html` | new: on-rails passenger-window shooter, highest score wins (built from `levels-src/driveby/`) |
 | Puff Puff Don't Pass | `public/puff.html` | Hood Niggaz 3 |
 
 ## How it fits together
