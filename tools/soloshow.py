@@ -49,7 +49,7 @@ async def main():
         await pg.screenshot(path=f'{OUT}/1_title.png', timeout=180000)
         await pg.click('#soloBtn')
         if MODE == 'one':
-            await pg.click('.mode[data-m="one"]'); await pg.click('.lv[data-id="puff"]')
+            await pg.click('.mode[data-m="one"]'); await pg.click('.lv[data-id="' + (sys.argv[2] if len(sys.argv) > 2 else 'puff') + '"]')
         await pg.wait_for_timeout(400)
         await pg.screenshot(path=f'{OUT}/2_lobby_{MODE}.png', timeout=180000)
         await pg.click('#startBtn'); print('started', flush=True)
@@ -58,7 +58,7 @@ async def main():
         while True:
             st = await S()
             if st['ph'] == 'play':
-                lvl = st['order'][st['idx']]; played.append(lvl); lvl_file = {'bricks':'bricks.html','grind':'grind.html','puff':'puff.html'}[lvl]
+                lvl = st['order'][st['idx']]; played.append(lvl); lvl_file = lvl + '.html'
                 await pg.wait_for_timeout(300)
                 await pg.screenshot(path=f'{OUT}/3_load_{lvl}.png', timeout=180000)
                 fr = None
