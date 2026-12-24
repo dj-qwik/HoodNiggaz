@@ -719,7 +719,7 @@ function startWinnerDance(idx) {
   // the round's body count, scattered round the spot
   const rng = mulberry(G.seed ^ 77);
   for (let k = 0; k < 5; k++) {
-    const npc = makeNPC(lookFor(rng() < 0.75 ? 'gang' : 'civ', rng)), at = winnerSpot(-9 + rng() * 15, 2.4 + rng() * 4.5);   // on the far side, out of the camera's way
+    const npc = makeNPC(lookFor(rng() < 0.75 ? 'gang' : 'civ', rng)), at = winnerSpot(-9 + rng() * 15, -3.4 - rng() * 3.0);   // in the far lane, clear of the parked cars and out of the camera's way
     npc.root.position.copy(at); npc.root.rotation.y = rng() * 6.3; npc.tilt.rotation.x = -Math.PI / 2; npc.tilt.position.y = 0.32;
     npc.arms.forEach(a => { a.rotation.z = (rng() - 0.5) * 2.5; }); if (npc.gun) npc.gun.visible = false;
     scene.add(npc.root); WIN.extra.push(npc.root); pool(at.x, 0, at.z, 1.0 + rng() * 0.6, 3);
@@ -893,7 +893,10 @@ function frame(now) {
   else if (!NET.api) $('#netNote').textContent = 'Online rooms need the game’s own site or Claude. Solo works anywhere.';
 })();
 toMenu();
-window.__sdbS = carS; window.__lv = () => ({ state: G.state, T: +G.T.toFixed(2), score: G.score, me: NET.me, ro: NET.ro.length }); window.__sdbHits = () => { let n = 0, near = []; G.objs.forEach(o => { if (!(o instanceof Actor) || !o.alive || o.car || !o.root.visible) return; const lx = o.pos.x - MY_CAR.car.position.x, lz = o.pos.z - MY_CAR.car.position.z, f = lx * G.R.fx + lz * G.R.fz, r = lx * G.R.rx + lz * G.R.rz; if (Math.abs(f) < 3.2 && Math.abs(r) < 1.3 && o.pos.y < 1) { n++; near.push(o.kind + ':' + o.P.how); } }); return near; }; window.__sdbWIN = WIN; window.__sdb = { MUSIC, G, NET, EVENTS, ROUTE, CITY, BOTS, standings, hostStart, enterRoom, fire, aimBy, get objs() { return G.objs; } };
+window.__sdbS = carS; window.__lv = () => ({ state: G.state, T: +G.T.toFixed(2), score: G.score, me: NET.me, ro: NET.ro.length }); window.__sdbHits = () => { let n = 0, near = []; G.objs.forEach(o => { if (!(o instanceof Actor) || !o.alive || o.car || !o.root.visible) return; const lx = o.pos.x - MY_CAR.car.position.x, lz = o.pos.z - MY_CAR.car.position.z, f = lx * G.R.fx + lz * G.R.fz, r = lx * G.R.rx + lz * G.R.rz; if (Math.abs(f) < 3.2 && Math.abs(r) < 1.3 && o.pos.y < 1) { n++; near.push(o.kind + ':' + o.P.how); } }); return near; }; window.__sdbParked = () => { const out = [], inCar = (x, z, r) => CITY.parked.some(([px, pz, ry]) => { const c = Math.cos(ry), s = Math.sin(ry), dx = x - px, dz = z - pz, a = dx * c - dz * s, b = dx * s + dz * c; return Math.abs(a) < 2.2 + r && Math.abs(b) < 0.95 + r; });
+  G.objs.forEach(o => { if (!o.root && !o.c) return; if (o instanceof Actor) { if (!o.root.visible || o.pos.y > 1.6 || o.car) return; if (inCar(o.pos.x, o.pos.z, 0.15)) out.push((o.alive ? 'alive ' : 'dead ') + o.kind + ':' + o.P.how); } else if (o instanceof GangCar) { if (inCar(o.pos.x, o.pos.z, 0.9)) out.push('gangcar'); } });
+  return out; };
+window.__sdbWIN = WIN; window.__sdb = { MUSIC, G, NET, EVENTS, ROUTE, CITY, BOTS, standings, hostStart, enterRoom, fire, aimBy, get objs() { return G.objs; } };
 requestAnimationFrame(frame);
 })();
 </script>

@@ -203,6 +203,12 @@ function keepOnBlock(P, pos) {
   if (cu === u && cl === lat) return false;
   const [x, z] = segPoint(P.S, P.side, cu, cl); pos.x = x; pos.z = z; return true;
 }
+function kerbStop(P, pos, vel) {
+  const lat = ((pos.x - P.S.a[0] * B) * P.S.rx + (pos.z - P.S.a[1] * B) * P.S.rz) * P.side;
+  if (lat >= ROAD + 0.3) return;
+  const [x, z] = segPoint(P.S, P.side, blockU(P, pos), ROAD + 0.3); pos.x = x; pos.z = z;
+  const vn = (vel.x * P.S.rx + vel.z * P.S.rz) * P.side; if (vn < 0) { vel.x -= vn * P.S.rx * P.side; vel.z -= vn * P.S.rz * P.side; }
+}
 function placeFor(rng, s, kind, ph) {
   const at = sideAt(s); if (!at || !at.row) return null;
   const { S, side, u, row } = at;
@@ -305,7 +311,7 @@ class Actor {
     }
     if (this.state === 'flee') {
       this.pos.addScaledVector(this.fleeDir, dt * 4); this.walk(dt, 2.6);
-      if (this.P.how === 'walk' && keepOnBlock(this.P, this.pos)) { this.fleeDir.negate(); this.root.rotation.y = Math.atan2(this.fleeDir.x, this.fleeDir.z); }
+      if ((this.P.how === 'walk' || this.P.how === 'door' || this.P.how === 'alley') && keepOnBlock(this.P, this.pos)) { this.fleeDir.negate(); this.root.rotation.y = Math.atan2(this.fleeDir.x, this.fleeDir.z); }
       n.arms.forEach((a, i) => { a.rotation.x = -2.8; a.rotation.z = (i ? -1 : 1) * 0.3 + Math.sin(this.t * 20) * 0.2; });
       return;
     }
@@ -364,7 +370,7 @@ class Actor {
     this.vel.set(d.x * 4 + out.x * (this.P.how === 'win' ? 3 : 1), 3 + Math.random() * 2, d.z * 4 + out.z * (this.P.how === 'win' ? 3 : 1));
     this.spin = (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 5);
     const how = this.P.how; this.ground = how === 'roof' || how === 'win' || how === 'bal' ? CURB_Y : how === 'car' ? 0 : this.pos.y;
-    if (how === 'car') this.vel.set(d.x * 3 - this.car.R.rx * 2, 4, d.z * 3 - this.car.R.rz * 2);
+    if (how === 'car') this.vel.set(d.x * 1.5 + this.car.R.rx * 1.5, 4, d.z * 1.5 + this.car.R.rz * 1.5);   // out over the middle of the road, not into the parked cars
     spurt(p, d, 16, 1.2);
     if (this.P.win && this.P.win.idx >= 0 && this.P.how === 'win') this.pos.addScaledVector(this.P.out, 0.4);
     G.registerHit(this, true);
@@ -376,6 +382,7 @@ class Actor {
     if (this.pos.y > this.ground + 0.001 || this.vel.y > 0) {
       this.vel.y -= 22 * dt; this.pos.addScaledVector(this.vel, dt);
       n.tilt.rotation.x += this.spin * dt;
+      if (this.P.S && this.P.how !== 'car' && this.pos.y < 2.2) kerbStop(this.P, this.pos, this.vel);
       if (this.pos.y <= this.ground) {
         this.pos.y = this.ground; this.vel.set(0, 0, 0);
         n.tilt.rotation.x = -Math.PI / 2 * Math.sign(this.spin || 1); n.tilt.position.y = 0.32 * this.size;
@@ -555,7 +562,7 @@ class GangCar {
     });
   }
   place(G) {
-    const R = routeAt(this.s, {}); this.pos.set(R.x + R.rx * PARK, 0, R.z + R.rz * PARK); this.c.car.rotation.y = -R.h;
+    const R = routeAt(this.s, {}); this.pos.set(R.x - R.rx * LANE, 0, R.z - R.rz * LANE); this.c.car.rotation.y = -R.h;   // the other lane: never through the parked cars
     this.R = R;
   }
   update(dt, G) {

@@ -197,7 +197,7 @@ function canonSeg(a, b) {   // from the lower node towards the higher one
 function segPoint(S, side, u, lat) { return [S.a[0] * B + S.dx * u + S.rx * side * lat, S.a[1] * B + S.dz * u + S.rz * side * lat]; }
 function buildCity(rng) {
   if (CITY.root) { scene.remove(CITY.root); CITY.root.traverse(o => { if (o.geometry && o.geometry !== UNIT_BOX) o.geometry.dispose(); }); }
-  CITY.segs = new Map(); CITY.nodes = new Set(); CITY.boxes = [];
+  CITY.segs = new Map(); CITY.nodes = new Set(); CITY.boxes = []; CITY.parked = [];
   const root = new THREE.Group(); CITY.root = root; scene.add(root);
   const G = new Batch(), WIN = [], FRM = [];
   ROUTE.nodes.forEach(n => {
@@ -370,6 +370,7 @@ function streetProps(G, rng, S, side) {
 const CAR_COLS = [0xff74b4, 0x4ea6ff, 0xffc63a, 0xa760f0, 0x4fd59b, 0xff8f45, 0xf4f0fa, 0xe8323c, 0x2f6bff, 0x9bd0ff, 0x6b8a5a, 0xb59a6e, 0x3a3a48, 0xffe07a];
 function parkedCar(G, x, z, ry, col, rng) {
   rng = rng || Math.random;
+  if (CITY.parked) CITY.parked.push([x, z, ry]);
   const c = Math.cos(ry), s = Math.sin(ry), at = (a, b) => [x + a * c + b * s, z - a * s + b * c];
   const glass = 0x33456e, tire = 0x1c1a22, trim = rng() < 0.5 ? 0xe8ecf4 : 0x2a2a32;
   const box = (a, y, b, sx, sy, sz, k) => { const [px, pz] = at(a, b); G.box(px, y, pz, sx, sy, sz, k, ry); };

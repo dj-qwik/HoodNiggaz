@@ -484,7 +484,7 @@ function canonSeg(a, b) {   // from the lower node towards the higher one
 function segPoint(S, side, u, lat) { return [S.a[0] * B + S.dx * u + S.rx * side * lat, S.a[1] * B + S.dz * u + S.rz * side * lat]; }
 function buildCity(rng) {
   if (CITY.root) { scene.remove(CITY.root); CITY.root.traverse(o => { if (o.geometry && o.geometry !== UNIT_BOX) o.geometry.dispose(); }); }
-  CITY.segs = new Map(); CITY.nodes = new Set(); CITY.boxes = [];
+  CITY.segs = new Map(); CITY.nodes = new Set(); CITY.boxes = []; CITY.parked = [];
   const root = new THREE.Group(); CITY.root = root; scene.add(root);
   const G = new Batch(), WIN = [], FRM = [];
   ROUTE.nodes.forEach(n => {
@@ -657,6 +657,7 @@ function streetProps(G, rng, S, side) {
 const CAR_COLS = [0xff74b4, 0x4ea6ff, 0xffc63a, 0xa760f0, 0x4fd59b, 0xff8f45, 0xf4f0fa, 0xe8323c, 0x2f6bff, 0x9bd0ff, 0x6b8a5a, 0xb59a6e, 0x3a3a48, 0xffe07a];
 function parkedCar(G, x, z, ry, col, rng) {
   rng = rng || Math.random;
+  if (CITY.parked) CITY.parked.push([x, z, ry]);
   const c = Math.cos(ry), s = Math.sin(ry), at = (a, b) => [x + a * c + b * s, z - a * s + b * c];
   const glass = 0x33456e, tire = 0x1c1a22, trim = rng() < 0.5 ? 0xe8ecf4 : 0x2a2a32;
   const box = (a, y, b, sx, sy, sz, k) => { const [px, pz] = at(a, b); G.box(px, y, pz, sx, sy, sz, k, ry); };
@@ -1431,6 +1432,12 @@ function keepOnBlock(P, pos) {
   if (cu === u && cl === lat) return false;
   const [x, z] = segPoint(P.S, P.side, cu, cl); pos.x = x; pos.z = z; return true;
 }
+function kerbStop(P, pos, vel) {
+  const lat = ((pos.x - P.S.a[0] * B) * P.S.rx + (pos.z - P.S.a[1] * B) * P.S.rz) * P.side;
+  if (lat >= ROAD + 0.3) return;
+  const [x, z] = segPoint(P.S, P.side, blockU(P, pos), ROAD + 0.3); pos.x = x; pos.z = z;
+  const vn = (vel.x * P.S.rx + vel.z * P.S.rz) * P.side; if (vn < 0) { vel.x -= vn * P.S.rx * P.side; vel.z -= vn * P.S.rz * P.side; }
+}
 function placeFor(rng, s, kind, ph) {
   const at = sideAt(s); if (!at || !at.row) return null;
   const { S, side, u, row } = at;
@@ -1533,7 +1540,7 @@ class Actor {
     }
     if (this.state === 'flee') {
       this.pos.addScaledVector(this.fleeDir, dt * 4); this.walk(dt, 2.6);
-      if (this.P.how === 'walk' && keepOnBlock(this.P, this.pos)) { this.fleeDir.negate(); this.root.rotation.y = Math.atan2(this.fleeDir.x, this.fleeDir.z); }
+      if ((this.P.how === 'walk' || this.P.how === 'door' || this.P.how === 'alley') && keepOnBlock(this.P, this.pos)) { this.fleeDir.negate(); this.root.rotation.y = Math.atan2(this.fleeDir.x, this.fleeDir.z); }
       n.arms.forEach((a, i) => { a.rotation.x = -2.8; a.rotation.z = (i ? -1 : 1) * 0.3 + Math.sin(this.t * 20) * 0.2; });
       return;
     }
@@ -1592,7 +1599,7 @@ class Actor {
     this.vel.set(d.x * 4 + out.x * (this.P.how === 'win' ? 3 : 1), 3 + Math.random() * 2, d.z * 4 + out.z * (this.P.how === 'win' ? 3 : 1));
     this.spin = (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 5);
     const how = this.P.how; this.ground = how === 'roof' || how === 'win' || how === 'bal' ? CURB_Y : how === 'car' ? 0 : this.pos.y;
-    if (how === 'car') this.vel.set(d.x * 3 - this.car.R.rx * 2, 4, d.z * 3 - this.car.R.rz * 2);
+    if (how === 'car') this.vel.set(d.x * 1.5 + this.car.R.rx * 1.5, 4, d.z * 1.5 + this.car.R.rz * 1.5);   // out over the middle of the road, not into the parked cars
     spurt(p, d, 16, 1.2);
     if (this.P.win && this.P.win.idx >= 0 && this.P.how === 'win') this.pos.addScaledVector(this.P.out, 0.4);
     G.registerHit(this, true);
@@ -1604,6 +1611,7 @@ class Actor {
     if (this.pos.y > this.ground + 0.001 || this.vel.y > 0) {
       this.vel.y -= 22 * dt; this.pos.addScaledVector(this.vel, dt);
       n.tilt.rotation.x += this.spin * dt;
+      if (this.P.S && this.P.how !== 'car' && this.pos.y < 2.2) kerbStop(this.P, this.pos, this.vel);
       if (this.pos.y <= this.ground) {
         this.pos.y = this.ground; this.vel.set(0, 0, 0);
         n.tilt.rotation.x = -Math.PI / 2 * Math.sign(this.spin || 1); n.tilt.position.y = 0.32 * this.size;
@@ -1783,7 +1791,7 @@ class GangCar {
     });
   }
   place(G) {
-    const R = routeAt(this.s, {}); this.pos.set(R.x + R.rx * PARK, 0, R.z + R.rz * PARK); this.c.car.rotation.y = -R.h;
+    const R = routeAt(this.s, {}); this.pos.set(R.x - R.rx * LANE, 0, R.z - R.rz * LANE); this.c.car.rotation.y = -R.h;   // the other lane: never through the parked cars
     this.R = R;
   }
   update(dt, G) {
@@ -2690,7 +2698,7 @@ function startWinnerDance(idx) {
   // the round's body count, scattered round the spot
   const rng = mulberry(G.seed ^ 77);
   for (let k = 0; k < 5; k++) {
-    const npc = makeNPC(lookFor(rng() < 0.75 ? 'gang' : 'civ', rng)), at = winnerSpot(-9 + rng() * 15, 2.4 + rng() * 4.5);   // on the far side, out of the camera's way
+    const npc = makeNPC(lookFor(rng() < 0.75 ? 'gang' : 'civ', rng)), at = winnerSpot(-9 + rng() * 15, -3.4 - rng() * 3.0);   // in the far lane, clear of the parked cars and out of the camera's way
     npc.root.position.copy(at); npc.root.rotation.y = rng() * 6.3; npc.tilt.rotation.x = -Math.PI / 2; npc.tilt.position.y = 0.32;
     npc.arms.forEach(a => { a.rotation.z = (rng() - 0.5) * 2.5; }); if (npc.gun) npc.gun.visible = false;
     scene.add(npc.root); WIN.extra.push(npc.root); pool(at.x, 0, at.z, 1.0 + rng() * 0.6, 3);
@@ -2864,7 +2872,10 @@ function frame(now) {
   else if (!NET.api) $('#netNote').textContent = 'Online rooms need the game’s own site or Claude. Solo works anywhere.';
 })();
 toMenu();
-window.__sdbS = carS; window.__lv = () => ({ state: G.state, T: +G.T.toFixed(2), score: G.score, me: NET.me, ro: NET.ro.length }); window.__sdbHits = () => { let n = 0, near = []; G.objs.forEach(o => { if (!(o instanceof Actor) || !o.alive || o.car || !o.root.visible) return; const lx = o.pos.x - MY_CAR.car.position.x, lz = o.pos.z - MY_CAR.car.position.z, f = lx * G.R.fx + lz * G.R.fz, r = lx * G.R.rx + lz * G.R.rz; if (Math.abs(f) < 3.2 && Math.abs(r) < 1.3 && o.pos.y < 1) { n++; near.push(o.kind + ':' + o.P.how); } }); return near; }; window.__sdbWIN = WIN; window.__sdb = { MUSIC, G, NET, EVENTS, ROUTE, CITY, BOTS, standings, hostStart, enterRoom, fire, aimBy, get objs() { return G.objs; } };
+window.__sdbS = carS; window.__lv = () => ({ state: G.state, T: +G.T.toFixed(2), score: G.score, me: NET.me, ro: NET.ro.length }); window.__sdbHits = () => { let n = 0, near = []; G.objs.forEach(o => { if (!(o instanceof Actor) || !o.alive || o.car || !o.root.visible) return; const lx = o.pos.x - MY_CAR.car.position.x, lz = o.pos.z - MY_CAR.car.position.z, f = lx * G.R.fx + lz * G.R.fz, r = lx * G.R.rx + lz * G.R.rz; if (Math.abs(f) < 3.2 && Math.abs(r) < 1.3 && o.pos.y < 1) { n++; near.push(o.kind + ':' + o.P.how); } }); return near; }; window.__sdbParked = () => { const out = [], inCar = (x, z, r) => CITY.parked.some(([px, pz, ry]) => { const c = Math.cos(ry), s = Math.sin(ry), dx = x - px, dz = z - pz, a = dx * c - dz * s, b = dx * s + dz * c; return Math.abs(a) < 2.2 + r && Math.abs(b) < 0.95 + r; });
+  G.objs.forEach(o => { if (!o.root && !o.c) return; if (o instanceof Actor) { if (!o.root.visible || o.pos.y > 1.6 || o.car) return; if (inCar(o.pos.x, o.pos.z, 0.15)) out.push((o.alive ? 'alive ' : 'dead ') + o.kind + ':' + o.P.how); } else if (o instanceof GangCar) { if (inCar(o.pos.x, o.pos.z, 0.9)) out.push('gangcar'); } });
+  return out; };
+window.__sdbWIN = WIN; window.__sdb = { MUSIC, G, NET, EVENTS, ROUTE, CITY, BOTS, standings, hostStart, enterRoom, fire, aimBy, get objs() { return G.objs; } };
 requestAnimationFrame(frame);
 })();
 </script>
